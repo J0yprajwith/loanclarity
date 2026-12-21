@@ -10,6 +10,7 @@ function Field({ label, hint, value, onChange, min, max, step, suffix }: {
   label: string; hint?: ReactNode; value: number; onChange: (v: number) => void
   min: number; max: number; step: number; suffix?: string
 }) {
+  const pct = max > min ? ((Math.min(max, Math.max(min, value)) - min) / (max - min)) * 100 : 0
   return (
     <label className="block">
       <div className="flex items-baseline justify-between gap-2">
@@ -17,13 +18,14 @@ function Field({ label, hint, value, onChange, min, max, step, suffix }: {
         <span className="flex items-center gap-1">
           <input type="number" inputMode="decimal" value={value} min={min} max={max} step={step}
             onChange={e => onChange(Math.max(0, Number(e.target.value) || 0))}
-            className="w-28 rounded-md border border-slate-300 px-2 py-1 text-right text-sm font-semibold text-slate-900 focus:border-blue-600 focus:outline-none" />
-          {suffix && <span className="w-10 text-xs text-slate-500">{suffix}</span>}
+            className="num-input" />
+          <span className="w-9 text-xs text-slate-400">{suffix ?? ''}</span>
         </span>
       </div>
       <input type="range" value={Math.min(max, Math.max(min, value))} min={min} max={max} step={step}
-        onChange={e => onChange(Number(e.target.value))} className="mt-2 w-full accent-blue-700" />
-      {hint && <p className="mt-0.5 text-xs text-slate-500">{hint}</p>}
+        onChange={e => onChange(Number(e.target.value))} className="range mt-3 w-full"
+        style={{ background: `linear-gradient(to right, var(--color-blue-600) ${pct}%, var(--color-slate-200) ${pct}%)` }} />
+      {hint && <p className="mt-1.5 text-xs leading-relaxed text-slate-500">{hint}</p>}
     </label>
   )
 }
@@ -36,11 +38,11 @@ function Money({ label, value, onChange, hint }: { label: string; value: number;
         <span className="flex items-center gap-1">
           <input type="number" inputMode="numeric" value={value} min={0} step={1000}
             onChange={e => onChange(Math.max(0, Number(e.target.value) || 0))}
-            className="w-28 rounded-md border border-slate-300 px-2 py-1 text-right text-sm font-semibold focus:border-blue-600 focus:outline-none" />
-          <span className="w-10 text-xs text-slate-500">₹</span>
+            className="num-input" />
+          <span className="w-9 text-xs text-slate-400">₹</span>
         </span>
       </div>
-      {hint && <p className="mt-0.5 text-xs text-slate-500">{hint}</p>}
+      {hint && <p className="mt-1.5 text-xs leading-relaxed text-slate-500">{hint}</p>}
     </label>
   )
 }
@@ -51,52 +53,66 @@ function Segmented<T extends string>({ label, value, options, onChange, hint }: 
   return (
     <div>
       <span className="text-sm font-medium text-slate-700">{label}</span>
-      <div className={`mt-2 grid gap-2 ${options.length === 4 ? 'grid-cols-2 sm:grid-cols-4' : options.length === 3 ? 'grid-cols-3' : 'grid-cols-2'}`}>
+      <div className={`mt-2 grid gap-2 ${options.length === 4 ? 'grid-cols-2' : options.length === 3 ? 'grid-cols-3' : 'grid-cols-2'}`}>
         {options.map(o => (
           <button key={o.v} type="button" onClick={() => onChange(o.v)}
-            className={`rounded-lg border px-2 py-2 text-left text-xs transition ${value === o.v
-              ? 'border-blue-700 bg-blue-50 text-blue-900 ring-1 ring-blue-700'
-              : 'border-slate-300 bg-white text-slate-700 hover:border-slate-400'}`}>
+            className={`rounded-xl border px-3 py-2.5 text-left text-xs transition ${value === o.v
+              ? 'border-blue-600 bg-blue-50/70 text-blue-900 shadow-[0_0_0_1px_theme(colors.blue.600)]'
+              : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50'}`}>
             <div className="font-semibold">{o.t}</div>
             {o.d && <div className="mt-0.5 text-[11px] leading-tight text-slate-500">{o.d}</div>}
           </button>
         ))}
       </div>
-      {hint && <p className="mt-1 text-xs text-slate-500">{hint}</p>}
+      {hint && <p className="mt-1.5 text-xs leading-relaxed text-slate-500">{hint}</p>}
     </div>
   )
 }
 
 const YesNo = ({ label, value, onChange }: { label: string; value: boolean; onChange: (v: boolean) => void }) => (
   <div className="flex items-center justify-between gap-3">
-    <span className="text-sm text-slate-700">{label}</span>
-    <div className="flex shrink-0 overflow-hidden rounded-lg border border-slate-300 text-xs font-semibold">
+    <span className="text-sm leading-snug text-slate-700">{label}</span>
+    <div className="flex shrink-0 rounded-full bg-slate-100 p-0.5 text-xs font-semibold">
       {[true, false].map(v => (
         <button key={String(v)} type="button" onClick={() => onChange(v)}
-          className={`px-3 py-1.5 ${value === v ? 'bg-blue-700 text-white' : 'bg-white text-slate-600'}`}>{v ? 'Yes' : 'No'}</button>
+          className={`rounded-full px-3.5 py-1 transition ${value === v ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500'}`}>{v ? 'Yes' : 'No'}</button>
       ))}
     </div>
   </div>
 )
 
 function Stat({ label, value, sub, tone = 'default' }: { label: string; value: string; sub?: string; tone?: 'default' | 'bad' | 'good' | 'brand' }) {
-  const c = { default: 'text-slate-900', bad: 'text-rose-700', good: 'text-emerald-700', brand: 'text-blue-800' }[tone]
+  const c = { default: 'text-slate-900', bad: 'text-rose-600', good: 'text-emerald-600', brand: 'text-blue-700' }[tone]
   return (
-    <div className="rounded-xl border border-slate-200 bg-white p-4">
-      <div className="text-xs font-medium uppercase tracking-wide text-slate-500">{label}</div>
-      <div className={`mt-1 text-2xl font-bold ${c}`}>{value}</div>
-      {sub && <div className="mt-1 text-xs text-slate-500">{sub}</div>}
+    <div className="rounded-xl bg-slate-50 p-4 ring-1 ring-slate-100">
+      <div className="text-[11px] font-medium uppercase tracking-wider text-slate-500">{label}</div>
+      <div className={`mt-1.5 text-xl font-bold tabular-nums tracking-tight ${c}`}>{value}</div>
+      {sub && <div className="mt-1 text-xs leading-snug text-slate-500">{sub}</div>}
     </div>
   )
 }
 
 function Card({ title, children, id, note }: { title: string; children: ReactNode; id?: string; note?: string }) {
   return (
-    <section id={id} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
-      <h2 className="text-lg font-bold text-slate-900">{title}</h2>
-      {note && <p className="mt-1 text-xs text-slate-500">{note}</p>}
-      <div className="mt-4">{children}</div>
+    <section id={id} className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] sm:p-7">
+      <h2 className="text-[15px] font-semibold tracking-tight text-slate-900">{title}</h2>
+      {note && <p className="mt-1 text-[13px] leading-relaxed text-slate-500">{note}</p>}
+      <div className="mt-5">{children}</div>
     </section>
+  )
+}
+
+function Step({ n, title, summary, children, defaultOpen = false }: { n: number; title: string; summary?: string; children: ReactNode; defaultOpen?: boolean }) {
+  return (
+    <details open={defaultOpen} className="group rounded-2xl border border-slate-200/80 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)] open:pb-5">
+      <summary className="flex cursor-pointer list-none items-center gap-3 px-5 py-4 select-none">
+        <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-blue-50 text-[11px] font-bold text-blue-700 ring-1 ring-blue-100">{n}</span>
+        <span className="flex-1 text-[15px] font-semibold tracking-tight text-slate-900">{title}</span>
+        {summary && <span className="truncate text-xs text-slate-500 group-open:hidden">{summary}</span>}
+        <svg className="h-4 w-4 shrink-0 text-slate-400 transition-transform group-open:rotate-180" viewBox="0 0 20 20" fill="currentColor"><path d="M5.3 7.3a1 1 0 0 1 1.4 0L10 10.6l3.3-3.3a1 1 0 1 1 1.4 1.4l-4 4a1 1 0 0 1-1.4 0l-4-4a1 1 0 0 1 0-1.4Z" /></svg>
+      </summary>
+      <div className="border-t border-slate-100 px-5 pt-5">{children}</div>
+    </details>
   )
 }
 
@@ -186,33 +202,33 @@ export default function App() {
   const custom = Array.from({ length: Y }, (_, k) => inp.customYearly[k] ?? 0)
 
   return (
-    <div className="min-h-screen text-slate-800">
+    <div className="min-h-screen bg-slate-50 text-slate-800 antialiased">
       <header className="bg-gradient-to-br from-blue-800 to-blue-950 text-white">
-        <div className="mx-auto max-w-6xl px-4 py-10 sm:py-14">
+        <div className="mx-auto max-w-6xl px-5 py-12 sm:px-6 sm:py-16">
           <div className="flex items-center gap-2 text-sm font-semibold text-blue-200">
             <svg width="22" height="22" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#fff" /><path d="M8 20l6-8 4 5 6-9" stroke="#1d4ed8" strokeWidth="3" fill="none" strokeLinecap="round" strokeLinejoin="round" /></svg>
             LoanClarity
           </div>
-          <h1 className="mt-4 max-w-3xl text-3xl font-extrabold leading-tight sm:text-5xl">
+          <h1 className="mt-5 max-w-3xl text-[32px] font-extrabold leading-[1.1] tracking-tight text-balance sm:text-5xl">
             See what your education loan will <span className="text-amber-300">really</span> cost — before you sign.
           </h1>
-          <p className="mt-4 max-w-2xl text-blue-100">
+          <p className="mt-5 max-w-2xl text-[15px] leading-relaxed text-blue-100/90 sm:text-base">
             Interest piles up while you study. Fees and GST hide in the fine print. Rates move. Subsidies go unclaimed.
             Enter the numbers from your sanction letter and see every rupee: EMI, total repayment, true yearly cost, subsidies and tax.
           </p>
-          <div className="mt-6 flex flex-wrap gap-2 text-xs text-blue-100">
-            <span className="rounded-full bg-white/10 px-3 py-1">Free · no sign-up</span>
-            <span className="rounded-full bg-white/10 px-3 py-1">Nothing leaves your browser</span>
-            <span className="rounded-full bg-white/10 px-3 py-1">Rules checked Dec 2026</span>
+          <div className="mt-7 flex flex-wrap gap-2 text-xs text-blue-100">
+            <span className="rounded-full bg-white/10 px-3 py-1 ring-1 ring-white/15">Free · no sign-up</span>
+            <span className="rounded-full bg-white/10 px-3 py-1 ring-1 ring-white/15">Nothing leaves your browser</span>
+            <span className="rounded-full bg-white/10 px-3 py-1 ring-1 ring-white/15">Rules checked Dec 2026</span>
           </div>
         </div>
       </header>
 
-      <main className="mx-auto grid max-w-6xl gap-6 px-4 py-8 lg:grid-cols-[400px_1fr]">
+      <main className="mx-auto grid max-w-6xl gap-6 px-4 py-8 sm:px-6 sm:py-10 lg:grid-cols-[380px_1fr] lg:gap-8">
         {/* ================= inputs ================= */}
-        <aside className="min-w-0 space-y-5">
-          <Card title="1 · Your loan">
-            <div className="space-y-5">
+        <aside className="min-w-0 space-y-3 lg:sticky lg:top-6 lg:max-h-[calc(100vh-3rem)] lg:self-start lg:overflow-y-auto lg:pr-1 thin-scroll">
+          <Step n={1} title="Your loan" defaultOpen summary={`${inrShort(res.loanAmount)} · ${inp.annualRate}%`}>
+            <div className="space-y-6">
               <Segmented<Disbursal> label="How is the money released?" value={inp.disbursal} onChange={set('disbursal')}
                 options={[{ v: 'upfront', t: 'All at once' }, { v: 'yearly', t: 'Yearly' }, { v: 'semester', t: 'Semester' }, { v: 'custom', t: 'My amounts' }]}
                 hint="Interest is charged only on money already released." />
@@ -241,9 +257,9 @@ export default function App() {
                   hint="Check the sanction letter or ask the bank — this changes the total a lot." />
               )}
             </div>
-          </Card>
+          </Step>
 
-          <Card title="2 · Fees & charges">
+          <Step n={2} title="Fees & charges" summary={`${inp.processingFeePct}% fee${inp.gstOnFee ? ' + GST' : ''}`}>
             <div className="space-y-4">
               <Field label="Processing fee" value={inp.processingFeePct} onChange={set('processingFeePct')} min={0} max={3} step={0.05} suffix="%" />
               <YesNo label="Add 18% GST on the fee" value={inp.gstOnFee} onChange={set('gstOnFee')} />
@@ -252,10 +268,10 @@ export default function App() {
               {inp.insurance > 0 && <YesNo label="Insurance added to the loan (you pay interest on it)" value={inp.insuranceFinanced} onChange={set('insuranceFinanced')} />}
               <Money label="Margin money (your own share)" value={margin} onChange={setMargin} hint="Not a loan cost, but part of what the degree costs you." />
             </div>
-          </Card>
+          </Step>
 
           {inp.rateType === 'floating' && (
-            <Card title="3 · If the rate changes">
+            <Step n={3} title="If the rate changes" summary={inp.rateChange.enabled ? `${inp.rateChange.newRate}% after ${inp.rateChange.afterYears} yrs` : 'Not modelled'}>
               <div className="space-y-4">
                 <YesNo label="Model a rate change" value={inp.rateChange.enabled} onChange={v => setRC({ enabled: v })} />
                 {inp.rateChange.enabled && <>
@@ -265,10 +281,10 @@ export default function App() {
                     options={[{ v: 'emi', t: 'EMI', d: 'Same end date' }, { v: 'tenure', t: 'Tenure', d: 'Same EMI, longer loan' }]} />
                 </>}
               </div>
-            </Card>
+            </Step>
           )}
 
-          <Card title="4 · Subsidy eligibility check">
+          <Step n={inp.rateType === 'floating' ? 4 : 3} title="Subsidy check" summary={eligible === 'csis' ? 'CSIS' : eligible === 'pmv' ? 'PM-Vidyalaxmi' : 'Not eligible'}>
             <div className="space-y-3">
               <Money label="Annual family income" value={elig.income} onChange={v => setElig(e => ({ ...e, income: v }))} />
               <YesNo label="Studying in India" value={elig.india} onChange={v => setElig(e => ({ ...e, india: v }))} />
@@ -282,19 +298,19 @@ export default function App() {
               </div>
               {eligible !== 'none' && <YesNo label="Include this subsidy in the numbers" value={elig.apply} onChange={v => setElig(e => ({ ...e, apply: v }))} />}
             </div>
-          </Card>
+          </Step>
 
-          <Card title="5 · After you graduate">
-            <div className="space-y-5">
+          <Step n={inp.rateType === 'floating' ? 5 : 4} title="After you graduate" summary={`${inrShort(salary)}/mo`}>
+            <div className="space-y-6">
               <Field label="Expected in-hand salary" value={salary} onChange={setSalary} min={10_000} max={300_000} step={5_000} suffix="₹/mo" />
               <Field label="Extra payment each month" value={inp.extraMonthly} onChange={set('extraMonthly')} min={0} max={50_000} step={1_000} suffix="₹" />
               {inp.rateType === 'fixed'
                 ? <Field label="Prepayment charge" value={inp.prepayChargePct} onChange={set('prepayChargePct')} min={0} max={5} step={0.25} suffix="%" hint="Fixed-rate loans may charge this on extra payments — check your agreement." />
                 : <p className="text-xs text-slate-500">Floating-rate loans to individuals sanctioned from 1 Jan 2026 can't have prepayment charges (RBI).</p>}
             </div>
-          </Card>
+          </Step>
 
-          <Card title="6 · Tax">
+          <Step n={inp.rateType === 'floating' ? 6 : 5} title="Tax" summary={tax.regime === 'new' ? 'New regime' : 'Old regime'}>
             <div className="space-y-4">
               <Segmented label="Tax regime of the borrower" value={tax.regime} onChange={setT('regime')}
                 options={[{ v: 'new', t: 'New (default)', d: 'No deduction' }, { v: 'old', t: 'Old', d: 'Interest deductible' }]} />
@@ -310,33 +326,52 @@ export default function App() {
                 <Money label="Other old-regime deductions" value={tax.otherDeductions} onChange={setT('otherDeductions')} hint="e.g. Section 80C investments. Standard deduction of ₹50,000 is added for you." />
               </>}
             </div>
-          </Card>
+          </Step>
 
-          <Card title="7 · Check against your bank">
+          <Step n={inp.rateType === 'floating' ? 7 : 6} title="Match your bank\u2019s EMI" summary={bankEmi ? inr(bankEmi) : 'Optional'}>
             <Money label="EMI on your sanction letter" value={bankEmi} onChange={setBankEmi} hint="Optional. We'll tell you if the numbers match." />
-          </Card>
+          </Step>
         </aside>
 
         {/* ================= results ================= */}
-        <div id="results" className="min-w-0 scroll-mt-4 space-y-6">
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-            <Stat label="Monthly EMI" value={inr(res.emi)} tone="brand"
-              sub={res.emiAfterReset !== res.emi ? `then ${inr(res.emiAfterReset)} after the rate change` : `for ${res.repayMonths} months`} />
-            <Stat label="Total you repay" value={inrShort(res.totalPaid)} sub={`${ratio.toFixed(2)}× the ${inrShort(res.loanAmount)} borrowed`} tone={ratio > 1.8 ? 'bad' : 'default'} />
-            <Stat label="Cost of borrowing" value={inrShort(res.totalCostOfBorrowing)} sub="interest + all fees" tone="bad" />
-            <Stat label="True yearly cost" value={`${res.effectiveAnnualRate.toFixed(2)}%`} sub={`vs ${inp.annualRate}% quoted — includes fees, GST, compounding${res.subsidyAmount > 0 ? ' and subsidy' : ''}`} />
-            <Stat label="EMI vs salary" value={`${emiShare.toFixed(0)}%`} sub={emiShare > 30 ? 'Above the ~30% comfort zone' : 'Within the ~30% comfort zone'} tone={emiShare > 30 ? 'bad' : 'good'} />
-            <Stat label="Degree costs you" value={inrShort(res.totalPaid + margin - tb.total)} sub={`repayments${margin ? ' + margin' : ''}${tb.total ? ' − tax saved' : ''}`} />
-          </div>
+        <div id="results" className="min-w-0 scroll-mt-4 space-y-5">
+          <section className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
+            <div className="grid gap-6 p-6 sm:grid-cols-2 sm:p-7">
+              <div>
+                <div className="text-[11px] font-medium uppercase tracking-wider text-slate-500">Monthly EMI</div>
+                <div className="mt-1 text-4xl font-extrabold tabular-nums tracking-tight text-blue-700">{inr(res.emi)}</div>
+                <div className="mt-1.5 text-sm text-slate-500">{res.emiAfterReset !== res.emi ? `then ${inr(res.emiAfterReset)} after the rate change` : `for ${res.repayMonths} months`}</div>
+              </div>
+              <div>
+                <div className="text-[11px] font-medium uppercase tracking-wider text-slate-500">Total you repay</div>
+                <div className={`mt-1 text-4xl font-extrabold tabular-nums tracking-tight ${ratio > 1.8 ? 'text-rose-600' : 'text-slate-900'}`}>{inrShort(res.totalPaid)}</div>
+                <div className="mt-1.5 text-sm text-slate-500">{ratio.toFixed(2)}× the {inrShort(res.loanAmount)} borrowed</div>
+              </div>
+            </div>
+            <dl className="grid grid-cols-2 divide-slate-100 border-t border-slate-100 bg-slate-50/60 sm:grid-cols-4 sm:divide-x">
+              {[
+                { k: 'Cost of borrowing', v: inrShort(res.totalCostOfBorrowing), s: 'interest + all fees', c: 'text-rose-600' },
+                { k: 'True yearly cost', v: `${res.effectiveAnnualRate.toFixed(2)}%`, s: `vs ${inp.annualRate}% quoted`, c: 'text-slate-900' },
+                { k: 'EMI vs salary', v: `${emiShare.toFixed(0)}%`, s: emiShare > 30 ? 'above ~30% comfort' : 'within ~30% comfort', c: emiShare > 30 ? 'text-rose-600' : 'text-emerald-600' },
+                { k: 'Degree costs you', v: inrShort(res.totalPaid + margin - tb.total), s: `repayments${margin ? ' + margin' : ''}${tb.total ? ' − tax' : ''}`, c: 'text-slate-900' },
+              ].map(x => (
+                <div key={x.k} className="px-5 py-4 sm:px-6">
+                  <dt className="text-[11px] font-medium uppercase tracking-wider text-slate-500">{x.k}</dt>
+                  <dd className={`mt-1 text-lg font-bold tabular-nums ${x.c}`}>{x.v}</dd>
+                  <dd className="text-xs text-slate-500">{x.s}</dd>
+                </div>
+              ))}
+            </dl>
+          </section>
 
           {res.emiTooLow && (
-            <div className="rounded-xl border border-rose-300 bg-rose-50 p-4 text-sm text-rose-900">
+            <div className="rounded-2xl border border-rose-200 bg-rose-50 px-5 py-4 text-sm text-rose-900">
               With this rate rise, the old EMI would no longer cover the monthly interest. Banks then raise the EMI, so we did too.
             </div>
           )}
 
           {bankEmi > 0 && (
-            <div className={`rounded-xl border p-4 text-sm ${Math.abs(emiDiff) <= 0.5 ? 'border-emerald-300 bg-emerald-50 text-emerald-900' : 'border-amber-300 bg-amber-50 text-amber-900'}`}>
+            <div className={`rounded-2xl border px-5 py-4 text-sm leading-relaxed ${Math.abs(emiDiff) <= 0.5 ? 'border-emerald-300 bg-emerald-50 text-emerald-900' : 'border-amber-300 bg-amber-50 text-amber-900'}`}>
               {Math.abs(emiDiff) <= 0.5
                 ? <>✔ Matches your sanction letter ({inr(bankEmi)} vs {inr(res.emi)}). Your inputs describe this loan correctly.</>
                 : <>Your bank's EMI is {emiDiff > 0 ? 'higher' : 'lower'} by {Math.abs(emiDiff).toFixed(1)}% ({inr(bankEmi)} vs {inr(res.emi)}). Usually this means one input differs:
@@ -347,7 +382,7 @@ export default function App() {
           <Card title="While you study">
             <div className="grid gap-3 sm:grid-cols-3">
               <Stat label="Interest that builds up" value={inrShort(res.moratoriumInterestGross)} sub={`over ${res.moratoriumMonths} months`} />
-              <Stat label="Covered by subsidy" value={inrShort(res.subsidyAmount)} tone={res.subsidyAmount > 0 ? 'good' : 'default'} sub={res.subsidyAmount > 0 ? 'if your application is approved' : 'see step 4'} />
+              <Stat label="Covered by subsidy" value={inrShort(res.subsidyAmount)} tone={res.subsidyAmount > 0 ? 'good' : 'default'} sub={res.subsidyAmount > 0 ? 'if your application is approved' : 'see Subsidy check'} />
               {inp.studyPlan === 'none'
                 ? <Stat label="Added to your loan" value={inrShort(res.capitalised)} tone="bad" sub={`EMIs start on ${inrShort(res.repayPrincipal)}`} />
                 : <Stat label="You pay while studying" value={inr(res.paidDuringStudy / Math.max(1, res.moratoriumMonths))} sub="average per month" tone="good" />}
@@ -367,10 +402,10 @@ export default function App() {
               ].map((s, i) => {
                 const saving = variants.none.totalPaid - s.r.totalPaid
                 return (
-                  <div key={i} className={`rounded-xl border p-4 ${i === 2 ? 'border-emerald-300 bg-emerald-50' : 'border-slate-200'}`}>
+                  <div key={i} className={`rounded-xl p-5 ring-1 ${i === 2 ? 'bg-emerald-50/70 ring-emerald-200' : 'bg-slate-50 ring-slate-100'}`}>
                     <div className="text-sm font-semibold text-slate-900">{s.t}</div>
-                    <div className="mt-2 text-2xl font-bold">{inrShort(s.r.totalPaid)}</div>
-                    <div className="text-xs text-slate-500">EMI {inr(s.r.emi)} · closes in {(s.r.repayMonths / 12).toFixed(1)} yrs</div>
+                    <div className="mt-2 text-2xl font-bold tabular-nums tracking-tight">{inrShort(s.r.totalPaid)}</div>
+                    <div className="text-xs text-slate-500">EMI {inr(s.r.emi)} · {(s.r.repayMonths / 12).toFixed(1)} yrs</div>
                     {saving > 1 && <div className="mt-2 text-sm font-semibold text-emerald-700">You save {inrShort(saving)}</div>}
                     <p className="mt-2 text-xs text-slate-600">{s.d}</p>
                   </div>
@@ -386,7 +421,7 @@ export default function App() {
 
           <Card title="If interest rates move" note="Same loan, rate changed for the whole period. Floating rates follow the bank's benchmark.">
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[420px] text-sm">
+              <table className="tbl w-full min-w-[420px] text-sm">
                 <thead><tr className="text-left text-xs uppercase text-slate-500"><th className="pb-2">Rate</th><th className="pb-2 text-right">EMI</th><th className="pb-2 text-right">Total repaid</th><th className="pb-2 text-right">Change</th></tr></thead>
                 <tbody>
                   {variants.stress.map(({ d, r }) => (
@@ -395,7 +430,7 @@ export default function App() {
                       <td className="py-2 text-right">{inr(r.emi)}</td>
                       <td className="py-2 text-right">{inrShort(r.totalPaid)}</td>
                       <td className={`py-2 text-right ${d > 0 ? 'text-rose-600' : d < 0 ? 'text-emerald-700' : ''}`}>
-                        {d === 0 ? '—' : (r.totalPaid - variants.stress[1].r.totalPaid > 0 ? '+' : '') + inrShort(r.totalPaid - variants.stress[1].r.totalPaid)}
+                        {d === 0 ? '—' : (r.totalPaid >= variants.stress[1].r.totalPaid ? '+' : '−') + inrShort(Math.abs(r.totalPaid - variants.stress[1].r.totalPaid))}
                       </td>
                     </tr>
                   ))}
@@ -406,7 +441,7 @@ export default function App() {
 
           <Card title="Compare loan offers" note="Ranked by the total you'd repay, using all your other inputs.">
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[520px] text-sm">
+              <table className="tbl w-full min-w-[520px] text-sm">
                 <thead><tr className="text-left text-xs uppercase text-slate-500">
                   <th className="pb-2">Lender</th><th className="pb-2">Rate %</th><th className="pb-2">Fee %</th><th className="pb-2 text-right">True cost</th><th className="pb-2 text-right">Total repaid</th>
                 </tr></thead>
@@ -416,9 +451,9 @@ export default function App() {
                     const upd = (patch: Partial<Offer>) => setOffers(arr => arr.map((x, j) => j === i ? { ...x, ...patch } : x))
                     return (
                       <tr key={i} className="border-t border-slate-100">
-                        <td className="py-2 pr-2"><input value={o.name} onChange={e => upd({ name: e.target.value })} className="w-24 rounded border border-slate-300 px-2 py-1" /></td>
-                        <td className="py-2 pr-2"><input type="number" step="0.05" value={o.rate} onChange={e => upd({ rate: Number(e.target.value) || 0 })} className="w-20 rounded border border-slate-300 px-2 py-1" /></td>
-                        <td className="py-2 pr-2"><input type="number" step="0.25" value={o.fee} onChange={e => upd({ fee: Number(e.target.value) || 0 })} className="w-20 rounded border border-slate-300 px-2 py-1" /></td>
+                        <td className="py-2 pr-2"><input value={o.name} onChange={e => upd({ name: e.target.value })} className="cell-input w-24" /></td>
+                        <td className="py-2 pr-2"><input type="number" step="0.05" value={o.rate} onChange={e => upd({ rate: Number(e.target.value) || 0 })} className="cell-input w-20" /></td>
+                        <td className="py-2 pr-2"><input type="number" step="0.25" value={o.fee} onChange={e => upd({ fee: Number(e.target.value) || 0 })} className="cell-input w-20" /></td>
                         <td className="py-2 text-right">{rr.effectiveAnnualRate.toFixed(2)}%</td>
                         <td className="py-2 text-right font-semibold">
                           {inrShort(rr.totalPaid)}
@@ -436,13 +471,13 @@ export default function App() {
 
           <Card title="Tax benefit on interest">
             {tax.regime === 'new' ? (
-              <p className="text-sm text-slate-700">Under the <b>new regime</b> (the default), education-loan interest is <b>not deductible</b>. Switch to “Old” in step 6 to see the year-by-year saving.
+              <p className="text-sm text-slate-700">Under the <b>new regime</b> (the default), education-loan interest is <b>not deductible</b>. Switch to “Old” in the Tax step to see the year-by-year saving.
                 Whether the old regime is better overall depends on all your deductions — compare both before you file.</p>
             ) : (
               <>
                 <p className="text-sm text-slate-700">Estimated tax saved over the 8 deduction years: <b className="text-emerald-700">{inrShort(tb.total)}</b></p>
                 <div className="mt-3 overflow-x-auto">
-                  <table className="w-full min-w-[420px] text-sm">
+                  <table className="tbl w-full min-w-[420px] text-sm">
                     <thead><tr className="text-left text-xs uppercase text-slate-500"><th className="pb-2">Year</th><th className="pb-2 text-right">Interest paid</th><th className="pb-2 text-right">Income</th><th className="pb-2 text-right">Tax saved</th></tr></thead>
                     <tbody>{tb.years.map(y => (
                       <tr key={y.year} className="border-t border-slate-100">
@@ -466,7 +501,7 @@ export default function App() {
             </button>
             {showTable && (
               <div className="mt-3 overflow-x-auto">
-                <table className="w-full min-w-[480px] text-sm">
+                <table className="tbl w-full min-w-[480px] text-sm">
                   <thead><tr className="text-left text-xs uppercase text-slate-500"><th className="pb-2">Year</th><th className="pb-2 text-right">You paid</th><th className="pb-2 text-right">Interest</th><th className="pb-2 text-right">Principal</th><th className="pb-2 text-right">Balance at end</th></tr></thead>
                   <tbody>{res.yearly.map(y => (
                     <tr key={y.year} className="border-t border-slate-100">
@@ -481,7 +516,7 @@ export default function App() {
 
           <Card title="Government schemes">
             <div className="grid gap-4 md:grid-cols-2">
-              <div className="rounded-xl border border-slate-200 p-4">
+              <div className="rounded-xl bg-slate-50 p-5 ring-1 ring-slate-100">
                 <div className="font-semibold">PM-Vidyalaxmi</div>
                 <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-slate-700">
                   <li>Students admitted to listed quality higher-education institutions (QHEIs).</li>
@@ -491,7 +526,7 @@ export default function App() {
                 </ul>
                 <a className="mt-3 inline-block text-sm font-semibold text-blue-700 underline" href="https://www.myscheme.gov.in/schemes/pmvs" target="_blank" rel="noreferrer">Official scheme page →</a>
               </div>
-              <div className="rounded-xl border border-slate-200 p-4">
+              <div className="rounded-xl bg-slate-50 p-5 ring-1 ring-slate-100">
                 <div className="font-semibold">PM-USP CSIS</div>
                 <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-slate-700">
                   <li>Full interest during the moratorium on loans up to ₹10 lakh.</li>
@@ -504,9 +539,9 @@ export default function App() {
           </Card>
 
           <Card title="How accurate is this?">
-            <ul className="space-y-1.5 text-sm text-slate-700">
+            <ul className="space-y-2 text-sm leading-relaxed text-slate-700">
               <li>✔ Covers: release schedule, simple / quarterly / monthly compounding, subsidies with their ₹10 lakh cap, fees + GST, insurance, rate changes, prepayment and its charges, and tax year by year.</li>
-              <li>✔ Use step 7: when the EMI matches your sanction letter, the rest of the numbers describe your loan.</li>
+              <li>✔ Use “Match your bank’s EMI”: when the EMI matches your sanction letter, the rest of the numbers describe your loan.</li>
               <li>• Banks work out interest daily, so expect differences of a few rupees a month from rounding and month lengths.</li>
               <li>• Future rate changes and subsidy approval can't be known in advance — the tool shows each scenario instead of guessing.</li>
               <li>• Estimates, not financial or tax advice. Your loan agreement is the final word.</li>
@@ -515,14 +550,14 @@ export default function App() {
         </div>
       </main>
 
-      <a href="#results" className="fixed inset-x-3 bottom-3 z-10 flex items-center justify-between rounded-xl bg-blue-900 px-4 py-3 text-white shadow-lg lg:hidden">
+      <a href="#results" className="fixed inset-x-3 bottom-3 z-10 flex items-center justify-between rounded-2xl bg-slate-900/95 px-5 py-3 text-white shadow-xl ring-1 ring-white/10 backdrop-blur lg:hidden">
         <span className="text-xs">EMI <b className="text-base">{inr(res.emi)}</b></span>
         <span className="text-xs">Total <b className="text-base">{inrShort(res.totalPaid)}</b></span>
         <span className="text-xs font-semibold text-amber-300">Results ↓</span>
       </a>
 
       <footer className="pb-20 lg:pb-0 border-t border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-6xl flex-wrap justify-between gap-2 px-4 py-6 text-xs text-slate-500">
+        <div className="mx-auto flex max-w-6xl flex-wrap justify-between gap-2 px-5 py-8 text-xs text-slate-500 sm:px-6">
           <span>Built by Kallepally Joy Prajwith · Your inputs never leave this page.</span>
           <a className="underline" href="https://github.com/J0yprajwith/loanclarity" target="_blank" rel="noreferrer">Source on GitHub</a>
         </div>
