@@ -4,7 +4,7 @@
 
 🔗 Live: https://loanclarity-orcin.vercel.app
 
-Problem (Razorpay *Fix My Itch*, Career): *Why do STEM students face education loan anxiety from unclear costs?*
+Problem: *Why do STEM students face education loan anxiety from unclear costs?*
 Students in India sign education loans without seeing how much interest piles up during the course, what fees and GST add up to,
 which government subsidies they qualify for, or what the EMI means against a first salary. LoanClarity shows every rupee.
 
