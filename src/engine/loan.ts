@@ -1,14 +1,12 @@
-// LoanClarity calculation engine (v2). Pure functions only, so everything is unit-tested.
+// LoanClarity loan engine. Pure functions only, so everything is unit-tested.
 // Timeline: month 0 = first disbursal, assumed to fall at the start of a financial year (April).
 
 export type Subsidy = 'none' | 'csis' | 'pmv'
-export type StudyPlan = 'none' | 'interest'
+export type StudyPlan = 'none' | 'partial' | 'interest'
 export type Disbursal = 'upfront' | 'yearly' | 'semester' | 'custom'
 export type Compounding = 'simple' | 'quarterly' | 'monthly'
 export type RateType = 'fixed' | 'floating'
 export type ResetMode = 'emi' | 'tenure'
-export type Regime = 'new' | 'old'
-export type Claimant = 'student' | 'parent'
 
 export interface LoanInput {
   principal: number              // used unless disbursal = 'custom'
@@ -22,6 +20,9 @@ export interface LoanInput {
   tenureYears: number
   compounding: Compounding       // how unpaid study-time interest is treated
   studyPlan: StudyPlan
+  partialMonthly: number         // ₹ a month while studying, when studyPlan = 'partial'
+  femaleConcession: boolean
+  serviceConcession: boolean     // only has effect when studyPlan = 'interest'
   subsidy: Subsidy
   processingFeePct: number
   gstOnFee: boolean              // 18% GST on processing fee
@@ -29,23 +30,16 @@ export interface LoanInput {
   insurance: number              // one-time premium (₹)
   insuranceFinanced: boolean     // true = added to loan amount
   extraMonthly: number
+  yearlyLump: number             // one extra payment every 12th EMI month
   prepayChargePct: number        // only applies to fixed-rate loans
-}
-
-export interface TaxInput {
-  regime: Regime
-  claimant: Claimant
-  studentSalary: number          // gross annual salary in first job
-  salaryGrowth: number           // % per year
-  parentIncome: number           // gross annual income if a parent is the borrower
-  otherDeductions: number        // other old-regime deductions (80C etc.)
 }
 
 export const SUBSIDY_CAP = 1_000_000
 export const GST = 0.18
-export const OLD_STD_DEDUCTION = 50_000
+export const FEMALE_CONCESSION = 0.5   // % a year, whole loan (IBA model scheme; bank must confirm)
+export const SERVICE_CONCESSION = 1     // % a year, study + grace only, if interest is paid as it falls due
 
-export interface MonthRow { month: number; phase: 'study' | 'repay'; balance: number }
+export interface MonthRow { month: number; phase: 'study' | 'repay'; balance: number; borrowed: number }
 export interface YearRow { year: number; interest: number; principal: number; paid: number; closing: number }
 
 export interface LoanResult {
@@ -93,8 +87,12 @@ export function disbursals(inp: LoanInput): { month: number; amount: number }[] 
 
 function rateAt(inp: LoanInput, m: number): number {
   const rc = inp.rateChange
-  if (inp.rateType === 'floating' && rc.enabled && m >= Math.round(rc.afterYears * 12)) return rc.newRate
-  return inp.annualRate
+  const changed = inp.rateType === 'floating' && rc.enabled && m >= Math.round(rc.afterYears * 12)
+  let rate = changed ? rc.newRate : inp.annualRate
+  if (inp.femaleConcession) rate -= FEMALE_CONCESSION
+  const moratorium = Math.round(inp.courseYears * 12 + inp.graceMonths)
+  if (inp.serviceConcession && inp.studyPlan === 'interest' && m < moratorium) rate -= SERVICE_CONCESSION
+  return Math.max(0, rate)
 }
 
 /** Monthly IRR of a cash-flow series, annualised (compound). Bisection = robust. */
@@ -137,21 +135,27 @@ export function computeLoan(inp: LoanInput): LoanResult {
     for (const d of plan) if (d.month === m) { disbursed += d.amount; flow(m, d.amount) }
     const rate = rateAt(inp, m)
     const interest = (disbursed + compounded) * rate / 1200
-    const frac = disbursed > 0 ? Math.min(disbursed, SUBSIDY_CAP) / disbursed : 0
+    // Both schemes stop one year after the course ends, even if the bank allows a longer grace period.
+    const subsidised = m < Math.round(inp.courseYears * 12) + 12
+    const frac = subsidised && disbursed > 0 ? Math.min(disbursed, SUBSIDY_CAP) / disbursed : 0
     let s = 0
     if (inp.subsidy === 'csis') s = interest * frac
     else if (inp.subsidy === 'pmv' && rate > 0) s = interest * frac * (Math.min(3, rate) / rate)
     const net = interest - s
     gross += interest; subsidy += s
-    if (inp.studyPlan === 'interest') {
-      paidDuringStudy += net; addYear(m, net); flow(m + 1, -net); pay(m, net)
-    } else if (inp.compounding === 'monthly') {
-      compounded += net
-    } else {
-      pending += net
-      if (inp.compounding === 'quarterly' && (m + 1) % 3 === 0) { compounded += pending; pending = 0 }
+    pending += net
+    const due = inp.studyPlan === 'interest' ? pending + compounded
+      : inp.studyPlan === 'partial' ? Math.min(Math.max(0, inp.partialMonthly), pending + compounded) : 0
+    if (due > 0) {
+      const fromPending = Math.min(due, pending)
+      pending -= fromPending
+      compounded -= due - fromPending
+      paidDuringStudy += due; addYear(m, due); flow(m + 1, -due); pay(m, due)
     }
-    schedule.push({ month: m + 1, phase: 'study', balance: disbursed + compounded + pending })
+    if (inp.compounding === 'monthly' || (inp.compounding === 'quarterly' && (m + 1) % 3 === 0)) {
+      compounded += pending; pending = 0
+    }
+    schedule.push({ month: m + 1, phase: 'study', balance: disbursed + compounded + pending, borrowed: disbursed })
   }
   // a disbursal scheduled after the moratorium (edge case) still counts
   for (const d of plan) if (d.month >= M) { disbursed += d.amount; flow(M, d.amount) }
@@ -172,15 +176,16 @@ export function computeLoan(inp: LoanInput): LoanResult {
     }
     const interest = bal * rate / 1200
     if (emi <= interest + 0.01) { emiTooLow = true; emi = emiFor(bal, rate, Math.max(12, n - k)) }
-    let amt = emi + Math.max(0, inp.extraMonthly)
+    const extra = Math.max(0, inp.extraMonthly) + ((k + 1) % 12 === 0 ? Math.max(0, inp.yearlyLump) : 0)
+    let amt = emi + extra
     if (amt > bal + interest) amt = bal + interest
-    const extraPaid = Math.max(0, Math.min(inp.extraMonthly, amt - emi))
+    const extraPaid = Math.max(0, amt - emi)
     const charge = inp.rateType === 'fixed' ? extraPaid * inp.prepayChargePct / 100 : 0
     bal = bal + interest - amt
     repayInterest += interest; paidInRepay += amt; prepayCharges += charge
     addYear(m, interest); flow(m + 1, -(amt + charge)); pay(m, amt)
     k++
-    schedule.push({ month: m + 1, phase: 'repay', balance: Math.max(0, bal) })
+    schedule.push({ month: m + 1, phase: 'repay', balance: Math.max(0, bal), borrowed: disbursed })
   }
 
   // yearly table from the month-end balances
@@ -218,51 +223,4 @@ export function computeLoan(inp: LoanInput): LoanResult {
     yearly,
     schedule,
   }
-}
-
-/* ---------------- tax (old regime, individuals below 60, income up to ₹50 lakh) ---------------- */
-
-export function oldRegimeTax(taxable: number): number {
-  const t = Math.max(0, taxable)
-  let tax = 0
-  if (t > 250_000) tax += (Math.min(t, 500_000) - 250_000) * 0.05
-  if (t > 500_000) tax += (Math.min(t, 1_000_000) - 500_000) * 0.2
-  if (t > 1_000_000) tax += (t - 1_000_000) * 0.3
-  if (t <= 500_000) tax = Math.max(0, tax - 12_500)   // rebate (old regime)
-  return tax * 1.04                                   // 4% health & education cess
-}
-
-export interface TaxYear { year: number; interest: number; income: number; saving: number }
-export interface TaxResult { total: number; years: TaxYear[]; wastedYears: number; windowStart: number }
-
-export function taxBenefit(loan: LoanResult, inp: LoanInput, tax: TaxInput): TaxResult {
-  const ib = loan.interestByYear
-  const start = ib.findIndex(v => (v ?? 0) > 0.5)
-  if (tax.regime === 'new' || start < 0) return { total: 0, years: [], wastedYears: 0, windowStart: Math.max(0, start) }
-  const jobStart = Math.round(inp.courseYears * 12)
-  const years: TaxYear[] = []
-  let wasted = 0
-  for (let y = start; y < start + 8 && y < ib.length; y++) {
-    let income: number
-    if (tax.claimant === 'parent') income = tax.parentIncome
-    else {
-      const worked = Math.min(12, Math.max(0, y * 12 + 12 - jobStart))
-      const yearsIn = Math.max(0, Math.floor((y * 12 - jobStart) / 12))
-      income = tax.studentSalary * Math.pow(1 + tax.salaryGrowth / 100, yearsIn) * worked / 12
-    }
-    const taxable = Math.max(0, income - (income > 0 ? OLD_STD_DEDUCTION : 0) - tax.otherDeductions)
-    const interest = ib[y] ?? 0
-    const saving = oldRegimeTax(taxable) - oldRegimeTax(taxable - interest)
-    if (interest > 0 && saving < 1) wasted++
-    years.push({ year: y + 1, interest, income, saving })
-  }
-  return { total: years.reduce((s, r) => s + r.saving, 0), years, wastedYears: wasted, windowStart: start }
-}
-
-export const inr = (v: number) => '₹' + Math.round(v).toLocaleString('en-IN')
-export const inrShort = (v: number) => {
-  const a = Math.abs(v)
-  if (a >= 1e7) return '₹' + (v / 1e7).toFixed(2) + ' Cr'
-  if (a >= 1e5) return '₹' + (v / 1e5).toFixed(2) + ' L'
-  return inr(v)
 }

@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://loanclarity-orcin.vercel.app/sitemap.xml

@@ -8,37 +8,43 @@ Problem: *Why do STEM students face education loan anxiety from unclear costs?*
 Students in India sign education loans without seeing how much interest piles up during the course, what fees and GST add up to,
 which government subsidies they qualify for, or what the EMI means against a first salary. LoanClarity shows every rupee.
 
-## Features
-- **Disbursal schedule** — all at once, yearly, per semester, or your own year-by-year amounts
-- **Moratorium interest** — simple, quarterly or monthly compounding, or paying it while studying
-- **Subsidy eligibility check** — PM-Vidyalaxmi (3%) and PM-USP CSIS (100%), with the ₹10 lakh cap
-- **All charges** — processing fee + 18% GST, other one-time charges, insurance (paid upfront or financed)
-- **Floating rates** — model a rate change (bank changes EMI or tenure) and a ±1/+2% stress test
-- **Prepayment** — extra monthly payments; charges only on fixed-rate loans (RBI bars them on floating-rate loans to individuals from 1 Jan 2026)
-- **True yearly cost** — effective annual rate (IRR) including every fee, so offers compare fairly
-- **Tax** — year-by-year Section 129 (was 80E) saving under the old regime, student or parent as borrower, including years lost when interest is paid before there's income
-- **Bank check** — enter the EMI on your sanction letter to confirm the inputs match your loan
-- Year-by-year schedule, balance chart, lender comparison
-- 100% client-side: no data leaves the browser
+![LoanClarity](public/og.png)
 
-## Stack
-React 19 · TypeScript · Vite · Tailwind CSS v4 · hand-drawn SVG chart · Vercel
+## What it does
+- **One sentence in, one answer out.** Amount, rate, course length and repayment period give the total, the EMI and a month-by-month picture of the debt.
+- **Ways to pay less.** Realistic changes ranked by rupees saved. Try one, undo it.
+- **Matches real loans.** Release schedule, simple or compounded study-time interest, part payments, concessions, fees with GST, insurance, rate changes, prepayment.
+- **Bank check.** Enter the EMI on the sanction letter. If it differs, the app finds which loan terms would explain the gap.
+- **Subsidy check.** PM-USP CSIS and PM-Vidyalaxmi rules, including the ₹10 lakh cap and the one-year-after-course limit.
+- **Affordability.** Salary needed, largest loan that fits a salary, cost of a late job.
+- **Honest tax answer.** Compares both regimes and counts only what the interest deduction saves over the best alternative. For most graduates that is zero.
+- **Repaying already?** Work out extra payments, a lump sum, or whether moving to a cheaper lender is worth its cost.
+- Works offline, prints cleanly, exports CSV. Share links leave out salary and family income.
 
-## Run locally
+## Privacy
+There is no backend, analytics or third-party request. The Content Security Policy in `vercel.json` makes the browser block any other origin.
+
+## How it is built
+React 19, TypeScript, Vite and plain CSS. React is the only runtime dependency.
+
+```
+src/engine/   pure calculation code: loan, tax, subsidy, existing loans, advice
+src/ui/       form controls and the SVG debt chart
+src/state.ts  saved state, share links, validation of anything loaded
+tests/        engine tests
+```
+
+The tests include a worked example published for PM-Vidyalaxmi, textbook EMI values, and 800 random loans checked so that every rupee paid is accounted for.
+
+## Run it
 ```bash
 npm install
 npm run dev     # http://localhost:5173
-npm test        # 26 calculation tests (Node 22+)
+npm test        # Node 22.6 or newer
 npm run build
 ```
 
-## Project layout
-```
-src/calc.ts         pure calculation engine (no UI) — loan, IRR, tax
-src/App.tsx         UI
-tests/calc.test.ts  unit tests for every rule in calc.ts
-```
-
 ## Limits
-Banks compute interest daily, so expect rupee-level rounding differences. Future rate moves and subsidy approval can't be known
-in advance; the app shows scenarios instead. Estimates only — not financial or tax advice.
+Interest is worked out monthly, while banks do it daily, so expect small differences. Future rates and subsidy approvals can't be known. Tax uses 2026-27 slabs. This is an estimate, not financial or tax advice.
+
+Typeface: Anek Latin by Ek Type, SIL Open Font License 1.1.
