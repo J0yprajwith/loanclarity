@@ -1,13 +1,15 @@
 import type { LoanInput } from './engine/loan.ts'
 import type { TaxInput } from './engine/tax.ts'
+import type { Subsidy } from './engine/loan.ts'
 import type { Eligibility } from './engine/subsidy.ts'
 import type { OwnLoan } from './engine/existing.ts'
 
-export interface Offer { name: string; rate: number; fee: number; other: number; compounding: LoanInput['compounding'] }
+export interface Offer { name: string; rate: number; fee: number; other: number; years: number /* 0 = same as the plan */; compounding: LoanInput['compounding'] }
 export interface State {
   view: 'plan' | 'own'
   loan: Omit<LoanInput, 'subsidy'>
   elig: Eligibility
+  scheme: Subsidy | 'auto'   // 'auto' = decided by the questions; fixed when a plan arrives by link
   applySubsidy: boolean
   salary: number
   share: number
@@ -27,26 +29,27 @@ export const defaults: State = {
     processingFeePct: 1, gstOnFee: true, otherCharges: 0, insurance: 0, insuranceFinanced: false,
     extraMonthly: 0, yearlyLump: 0, prepayChargePct: 2,
   },
-  elig: { income: 1_000_000, india: true, technical: true, qhei: false, otherAid: false, usedBefore: false },
+  scheme: 'auto',
+  elig: { answered: false, income: 0, india: true, technical: true, qhei: false, otherAid: false, usedBefore: false },
   applySubsidy: true,
   salary: 50_000,
   share: 0.3,
   tax: { claimant: 'student', studentSalary: 800_000, salaryGrowth: 8, parentIncome: 1_500_000, otherDeductions: 150_000 },
   bankEmi: 0,
   offers: [
-    { name: 'Offer A', rate: 9.5, fee: 0, other: 0, compounding: 'simple' },
-    { name: 'Offer B', rate: 9, fee: 1, other: 15_000, compounding: 'monthly' },
+    { name: 'Offer A', rate: 9.5, fee: 0, other: 0, years: 0, compounding: 'simple' },
+    { name: 'Offer B', rate: 9, fee: 1, other: 15_000, years: 0, compounding: 'monthly' },
   ],
   own: { balance: 900_000, rate: 11, emi: 14_000, extra: 2_000, lump: 0, newRate: 9.5, switchCost: 10_000 },
 }
 
 const enums: Record<string, readonly unknown[]> = {
   view: ['plan', 'own'], disbursal: ['upfront', 'yearly', 'semester', 'custom'], rateType: ['fixed', 'floating'], mode: ['emi', 'tenure'],
-  compounding: ['simple', 'quarterly', 'monthly'], studyPlan: ['none', 'partial', 'interest'], claimant: ['student', 'parent'], serviceConcession: ['none', 'study', 'full'],
+  compounding: ['simple', 'quarterly', 'monthly'], studyPlan: ['none', 'partial', 'interest'], claimant: ['student', 'parent'], scheme: ['auto', 'none', 'csis', 'pmv'], serviceConcession: ['none', 'study', 'full'],
 }
 export const limits: Record<string, [number, number]> = {
   principal: [10_000, 50_000_000], annualRate: [0, 30], newRate: [0, 30], rate: [0, 30], courseYears: [1, 6], graceMonths: [0, 36], tenureYears: [1, 20],
-  afterYears: [0, 25], processingFeePct: [0, 10], fee: [0, 10], prepayChargePct: [0, 10], salaryGrowth: [0, 50], share: [0.1, 0.6],
+  afterYears: [0, 25], years: [0, 20], processingFeePct: [0, 10], fee: [0, 10], prepayChargePct: [0, 10], salaryGrowth: [0, 50], share: [0.1, 0.6],
 }
 
 /** Accept only values of the right type and range, so an old or edited link can never break the page. */
@@ -75,22 +78,36 @@ function merge<T>(base: T, given: unknown, key = ''): T {
 export const restore = (given: unknown): State => merge(defaults, given)
 
 const KEY = 'loanclarity.v2'
-export function load(): State {
-  try {
-    const hash = location.hash.match(/^#s=(.+)$/)
-    if (hash) {
-      const bytes = Uint8Array.from(atob(hash[1].replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0))
-      history.replaceState(null, '', location.pathname)
-      return restore(JSON.parse(new TextDecoder().decode(bytes)))
-    }
-    return restore(JSON.parse(localStorage.getItem(KEY) ?? 'null'))
-  } catch { return defaults }
+export function loadMine(): State {
+  try { return restore(JSON.parse(localStorage.getItem(KEY) ?? 'null')) } catch { return defaults }
 }
 export const save = (s: State) => { try { localStorage.setItem(KEY, JSON.stringify(s)) } catch { /* private mode */ } }
 
-/** The link carries loan terms only. Salary, family income and tax details stay out of it. */
-export function shareUrl(s: State): string {
-  const { salary: _a, tax: _b, elig: _c, ...rest } = s
-  const bin = String.fromCharCode(...new TextEncoder().encode(JSON.stringify(rest)))
+/** A plan opened from a link, or null. The reader's own salary, tax and family details are kept. */
+export function loadShared(): State | null {
+  const hash = location.hash.match(/^#s=(.+)$/)
+  if (!hash) return null
+  history.replaceState(null, '', location.pathname)
+  try {
+    const bytes = Uint8Array.from(atob(hash[1].replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0))
+    const p = JSON.parse(new TextDecoder().decode(bytes))
+    if (p === null || typeof p !== 'object') return null
+    const { salary, tax, elig } = loadMine()
+    return restore({ view: p.view, loan: p.loan, offers: p.offers, own: p.own, scheme: p.scheme ?? 'none', salary, tax, elig })
+  } catch { return null }
+}
+
+/** Only what differs from the defaults, to keep links short. */
+function diff(base: unknown, now: unknown): unknown {
+  if (JSON.stringify(base) === JSON.stringify(now)) return undefined
+  if (Array.isArray(now) || now === null || typeof now !== 'object') return now
+  return Object.fromEntries(Object.entries(now).map(([k, v]) => [k, diff((base as Record<string, unknown>)[k], v)]).filter(([, v]) => v !== undefined))
+}
+
+/** The link carries only the current page's figures. Salary, family income, tax and the bank EMI stay out of it. */
+export function shareUrl(s: State, scheme: Subsidy): string {
+  const p = s.view === 'own' ? { view: 'own', own: diff(defaults.own, s.own) }
+    : { loan: diff(defaults.loan, s.loan), offers: diff(defaults.offers, s.offers), scheme: scheme === 'none' ? undefined : scheme }
+  const bin = String.fromCharCode(...new TextEncoder().encode(JSON.stringify(p)))
   return `${location.origin}${location.pathname}#s=${btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')}`
 }

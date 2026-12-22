@@ -1,6 +1,7 @@
 import type { Subsidy } from './loan.ts'
 
 export interface Eligibility {
+  answered: boolean       // the person has touched the questions; until then we claim nothing
   income: number          // gross family income, per year
   india: boolean
   technical: boolean      // technical/professional course, NAAC/NBA accredited or regulator-approved
@@ -14,8 +15,8 @@ export function checkSubsidy(e: Eligibility): { scheme: Subsidy; reason: string 
   if (e.otherAid) return { scheme: 'none', reason: 'Neither scheme can be combined with another scholarship, fee reimbursement or interest scheme.' }
   if (e.usedBefore) return { scheme: 'none', reason: 'The interest subsidy can be used only once, for one degree.' }
   if (e.income > 800_000) return { scheme: 'none', reason: 'Family income is above the ₹8 lakh limit.' }
-  if (e.income <= 450_000 && e.technical) return { scheme: 'csis', reason: 'The government pays all the interest on up to ₹10 lakh until one year after your course.' }
-  if (e.qhei) return { scheme: 'pmv', reason: 'The government pays 3 percentage points of the interest on up to ₹10 lakh until one year after your course. It is limited to 1 lakh students a year, so approval is not certain.' }
+  if (e.income <= 450_000 && e.technical) return { scheme: 'csis', reason: 'The government pays all the interest on up to ₹10 lakh until one year after your course. You apply through your bank or the PM-Vidyalaxmi portal, and must finish the course.' }
+  if (e.qhei) return { scheme: 'pmv', reason: 'The government pays 3 percentage points of the interest on up to ₹10 lakh until one year after your course. You must apply on time each year, pass each year and finish the course. Only 1 lakh students a year get it, so approval is not certain.' }
   return {
     scheme: 'none',
     reason: e.income <= 450_000

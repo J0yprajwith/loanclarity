@@ -14,12 +14,12 @@ which government subsidies they qualify for, or what the EMI means against a fir
 - **One sentence in, one answer out.** Amount, rate, course length and repayment period give the total, the EMI and a month-by-month picture of the debt.
 - **Ways to pay less.** Realistic changes ranked by rupees saved. Try one, undo it.
 - **Matches real loans.** Release schedule, simple or compounded study-time interest, part payments, concessions, fees with GST, insurance, rate changes, prepayment.
-- **Bank check.** Enter the EMI on the sanction letter. If it differs, the app finds which loan terms would explain the gap.
+- **Bank check.** Enter the EMI on the sanction letter. If it differs, the app suggests which loan terms could explain the gap, and warns when the letter seems to leave out study-time interest.
 - **Subsidy check.** PM-USP CSIS and PM-Vidyalaxmi rules, including the ₹10 lakh cap and the one-year-after-course limit.
 - **Affordability.** Salary needed, largest loan that fits a salary, cost of a late job.
 - **Honest tax answer.** Compares both regimes and counts only what the interest deduction saves over the best alternative. For most graduates that is zero.
 - **Repaying already?** Work out extra payments, a lump sum, or whether moving to a cheaper lender is worth its cost.
-- Works offline, prints cleanly, exports CSV. Share links leave out salary and family income.
+- Works offline after one visit, prints with its assumptions, exports CSV. Shared plans open without touching the reader's own numbers, and leave out salary, tax and family income.
 
 ## Privacy
 There is no backend, analytics or third-party request. The Content Security Policy in `vercel.json` makes the browser block any other origin.

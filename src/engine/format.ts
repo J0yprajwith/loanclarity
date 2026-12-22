@@ -3,8 +3,8 @@ export const inr = (v: number) => (v < -0.5 ? '−' : '') + '₹' + Math.round(M
 /** ₹21.53 lakh, ₹1.20 crore. Falls back to full rupees below one lakh. */
 export const inrWords = (v: number) => {
   const a = Math.abs(v), sign = v < 0 ? '−' : ''
-  if (a >= 9_999_500) return `${sign}₹${(a / 1e7).toFixed(2)} crore`
-  if (a >= 99_999.5) return `${sign}₹${(a / 1e5).toFixed(2)} lakh`
+  if (a >= 9_999_500) return `${sign}₹${(a / 1e7).toFixed(2).replace(/\.00$/, '')} crore`
+  if (a >= 99_999.5) return `${sign}₹${(a / 1e5).toFixed(2).replace(/\.00$/, '')} lakh`
   return inr(v)
 }
 

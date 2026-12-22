@@ -38,10 +38,11 @@ export interface LoanInput {
 
 export const SUBSIDY_CAP = 1_000_000
 export const GST = 0.18
+export const MAX_TERM = 180 // months of EMIs; the usual ceiling after the moratorium
 export const FEMALE_CONCESSION = 0.5   // % a year, whole loan (IBA model scheme; bank must confirm)
 export const SERVICE_CONCESSION = 1     // % a year, if interest is paid as it falls due while studying
 
-export interface MonthRow { month: number; phase: 'study' | 'repay'; balance: number; borrowed: number }
+export interface MonthRow { month: number; phase: 'study' | 'repay'; balance: number; borrowed: number; released: number; interest: number; paid: number }
 export interface YearRow { year: number; interest: number; principal: number; paid: number; closing: number }
 
 export interface LoanResult {
@@ -62,8 +63,8 @@ export interface LoanResult {
   prepayCharges: number
   totalPaid: number
   totalCostOfBorrowing: number
-  effectiveAnnualRate: number     // true yearly cost including fees (IRR), %
-  emiTooLow: boolean              // rate rose so much that EMI stopped covering interest
+  flows: number[]                 // borrower's cash flows by month, for effectiveRate()
+  emiRaised: boolean              // keeping the old EMI after a rate rise would run past MAX_TERM
   interestByYear: number[]        // interest the borrower actually paid, per financial year
   yearly: YearRow[]
   schedule: MonthRow[]
@@ -97,13 +98,13 @@ function rateAt(inp: LoanInput, m: number): number {
   return Math.max(0, rate)
 }
 
-/** Monthly IRR of a cash-flow series, annualised (compound). Bisection = robust. */
-function irrAnnual(flows: number[]): number {
+/** True yearly cost in %, counting fees and timing: the IRR of the loan's cash flows, compounded. Slow, so call it only to display. */
+export function effectiveRate({ flows }: LoanResult): number {
   const npv = (r: number) => flows.reduce((s, c, i) => s + c / Math.pow(1 + r, i), 0)
   let lo = 0, hi = 0.05
   // borrower view: money received is +, payments are -. NPV rises with the discount rate.
   if (npv(lo) >= 0) return 0
-  for (let i = 0; i < 200; i++) {
+  for (let i = 0; i < 40; i++) {
     const mid = (lo + hi) / 2
     if (npv(mid) < 0) lo = mid; else hi = mid
   }
@@ -134,7 +135,8 @@ export function computeLoan(inp: LoanInput): LoanResult {
   let pending = 0         // unpaid interest not yet compounded
   let gross = 0, subsidy = 0, paidDuringStudy = 0
   for (let m = 0; m < M; m++) {
-    for (const d of plan) if (d.month === m) { disbursed += d.amount; flow(m, d.amount) }
+    let released = 0
+    for (const d of plan) if (d.month === m) { disbursed += d.amount; released += d.amount; flow(m, d.amount) }
     const rate = rateAt(inp, m)
     const interest = (disbursed + compounded) * rate / 1200
     // Both schemes stop one year after the course ends, even if the bank allows a longer grace period.
@@ -157,7 +159,7 @@ export function computeLoan(inp: LoanInput): LoanResult {
     if (inp.compounding === 'monthly' || (inp.compounding === 'quarterly' && (m + 1) % 3 === 0)) {
       compounded += pending; pending = 0
     }
-    schedule.push({ month: m + 1, phase: 'study', balance: disbursed + compounded + pending, borrowed: disbursed })
+    schedule.push({ month: m + 1, phase: 'study', balance: disbursed + compounded + pending, borrowed: disbursed, released, interest: net, paid: Math.max(0, due) })
   }
   // a disbursal scheduled after the moratorium (edge case) still counts
   for (const d of plan) if (d.month >= M) { disbursed += d.amount; flow(M, d.amount) }
@@ -168,7 +170,7 @@ export function computeLoan(inp: LoanInput): LoanResult {
   const n = Math.max(1, Math.round(inp.tenureYears * 12))
   let emi = emiFor(P, rateAt(inp, M), n)
   const firstEmi = emi
-  let bal = P, k = 0, repayInterest = 0, paidInRepay = 0, prepayCharges = 0, emiTooLow = false
+  let bal = P, k = 0, repayInterest = 0, paidInRepay = 0, prepayCharges = 0, emiRaised = false
   const resetMonth = Math.round(inp.rateChange.afterYears * 12)
   while (bal > 0.005 && k < 720) {
     const m = M + k
@@ -177,7 +179,10 @@ export function computeLoan(inp: LoanInput): LoanResult {
       emi = emiFor(bal, rate, Math.max(1, n - k))
     }
     const interest = bal * rate / 1200
-    if (emi <= interest + 0.01) { emiTooLow = true; emi = emiFor(bal, rate, Math.max(12, n - k)) }
+    if (inp.rateType === 'floating' && inp.rateChange.enabled && m === resetMonth && k > 0 && inp.rateChange.mode === 'tenure') {
+      const left = Math.max(n, MAX_TERM) - k, needed = emiFor(bal, rate, left)
+      if (emi < needed - 0.01) { emi = needed; emiRaised = true }
+    }
     const extra = Math.max(0, inp.extraMonthly) + ((k + 1) % 12 === 0 ? Math.max(0, inp.yearlyLump) : 0)
     let amt = emi + extra
     if (amt > bal + interest) amt = bal + interest
@@ -187,7 +192,7 @@ export function computeLoan(inp: LoanInput): LoanResult {
     repayInterest += interest; paidInRepay += amt; prepayCharges += charge
     addYear(m, interest); flow(m + 1, -(amt + charge)); pay(m, amt)
     k++
-    schedule.push({ month: m + 1, phase: 'repay', balance: Math.max(0, bal), borrowed: disbursed })
+    schedule.push({ month: m + 1, phase: 'repay', balance: Math.max(0, bal), borrowed: disbursed, released: 0, interest, paid: amt })
   }
 
   // yearly table from the month-end balances
@@ -219,8 +224,8 @@ export function computeLoan(inp: LoanInput): LoanResult {
     prepayCharges,
     totalPaid,
     totalCostOfBorrowing: totalPaid - loanAmount,
-    effectiveAnnualRate: irrAnnual(flows),
-    emiTooLow,
+    flows,
+    emiRaised,
     interestByYear,
     yearly,
     schedule,

@@ -2,6 +2,7 @@ import { compareOwn } from './engine/existing.ts'
 import { inr, inrWords, span } from './engine/format.ts'
 import type { State } from './state.ts'
 import { Num, Row, Section } from './ui/controls.tsx'
+import { Big } from './Plan.tsx'
 
 export function Own({ s, set }: { s: State; set: (f: (s: State) => State) => void }) {
   const o = s.own
@@ -17,13 +18,14 @@ export function Own({ s, set }: { s: State; set: (f: (s: State) => State) => voi
           at <span className="nb"><Num label="Interest rate, percent a year" k="rate" value={o.rate} onChange={v => own({ rate: v })} />%</span>,
           and pay <span className="nb">₹<Num label="Monthly EMI in rupees" min={100} value={o.emi} onChange={v => own({ emi: v })} /></span> a month.
         </p>
-        <div className="answer" aria-live="polite">
+        <div className="answer">
           {c.now.closes ? <>
-            <p className="answer-total">You’ll be done in <strong>{span(c.now.months)}</strong></p>
+            <p className="answer-total">You’ll be done in <Big text={span(c.now.months)} /></p>
             <p className="answer-rest">You will pay <b className="cost">{inrWords(c.now.interest)}</b> more in interest on the way.</p>
+            {c.now.months > 240 && <p className="note warn">That is very long for an education loan. Check the EMI and the amount owed with your bank.</p>}
           </> : <>
-            <p className="answer-total bad">This EMI never clears the loan</p>
-            <p className="answer-rest">Interest alone is {inr(least)} a month. Check the figures with your bank, or pay more than that.</p>
+            <p className="answer-total bad">{o.emi <= least + 0.01 ? 'This EMI never clears the loan' : 'This EMI would take over 100 years'}</p>
+            <p className="answer-rest">{o.emi <= least + 0.01 ? `Interest alone is ${inr(least)} a month, so the debt would not shrink. ` : ''}Check the figures with your bank, or see below what paying more does.</p>
           </>}
         </div>
       </div>
@@ -51,6 +53,7 @@ export function Own({ s, set }: { s: State; set: (f: (s: State) => State) => voi
               <div><dt>Time left, same EMI</dt><dd>{span(c.moved.months)}</dd></div>
             </dl>
           </>}
+          {!c.now.closes && <p>{c.moved.closes ? `At ${o.newRate}%, the same EMI would clear it in ${span(c.moved.months)}.` : 'The same EMI would not clear the loan at this rate either.'}</p>}
           <p className="hint">Ask your current bank to match the new rate first. That costs nothing. Moving can also end a government subsidy or guarantee, so check before you sign.</p>
         </Section>
       </div>

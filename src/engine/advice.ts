@@ -1,4 +1,4 @@
-import { computeLoan, disbursals, type LoanInput, type LoanResult } from './loan.ts'
+import { computeLoan, disbursals, emiFor, type LoanInput, type LoanResult } from './loan.ts'
 import { inr } from './format.ts'
 
 export interface Move { id: string; title: string; cost: string; saves: number; patch: Partial<LoanInput> }
@@ -16,9 +16,11 @@ export function moves(inp: LoanInput, base: LoanResult): Move[] {
   if (inp.studyPlan === 'interest' && inp.serviceConcession === 'none') {
     list.push({ id: 'service', title: 'Ask for the 1% concession for paying interest on time', patch: { serviceConcession: 'study' }, cost: () => 'Free. Counted until EMIs start; SBI gives it for the whole loan' })
   }
-  list.push({ id: 'rate', title: 'Get the rate down by 0.5%', patch: { annualRate: Math.max(0, inp.annualRate - 0.5) }, cost: () => 'Free. Show the bank a competing offer' })
+  const cut = Math.min(0.5, inp.annualRate)
+  // a better margin carries through a later rate change, so lower both
+  list.push({ id: 'rate', title: `Get the rate down by ${+cut.toFixed(2)}%`, patch: { annualRate: inp.annualRate - cut, rateChange: { ...inp.rateChange, newRate: Math.max(0, inp.rateChange.newRate - cut) } }, cost: () => 'Free. Show the bank a competing offer' })
   const more = inp.extraMonthly + 2000
-  list.push({ id: 'extra', title: `Pay ${inr(2000)} a month more than the EMI`, patch: { extraMonthly: more }, cost: () => 'Starts once you are earning' })
+  list.push({ id: 'extra', title: inp.extraMonthly > 0 ? `Pay another ${inr(2000)} a month` : `Pay ${inr(2000)} a month more than the EMI`, patch: { extraMonthly: more }, cost: () => 'Starts once you are earning' })
   if (inp.yearlyLump === 0) list.push({ id: 'lump', title: 'Put ₹25,000 of each year’s bonus into the loan', patch: { yearlyLump: 25_000 }, cost: () => 'Once a year during repayment' })
   if (inp.tenureYears >= 6) {
     const t = inp.tenureYears - 3
@@ -38,33 +40,39 @@ export function maxAffordable(inp: LoanInput, salary: number, share: number): nu
     ? { ...inp, customYearly: inp.customYearly.map(v => total > 0 ? v * p / total : 0) }
     : { ...inp, principal: p }
   const peak = (p: number) => { const r = computeLoan(at(p)); return Math.max(r.emi, r.emiAfterReset) }
-  let lo = 0, hi = 50_000_000
-  for (let i = 0; i < 45; i++) { const mid = (lo + hi) / 2; if (peak(mid) <= limit) lo = mid; else hi = mid }
-  return Math.floor(lo / 10_000) * 10_000
+  let lo = 0, hi = 5_000 // in steps of ₹10,000, up to ₹5 crore
+  while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (peak(mid * 10_000) <= limit) lo = mid; else hi = mid }
+  return lo * 10_000
 }
 
-export interface EmiMatch { label: string; emi: number; patch: Partial<LoanInput> }
+export interface EmiMatch { label: string; patch: Partial<LoanInput> }
+export interface EmiCheck { status: 'match' | 'differs'; principalOnly: boolean; matches: EmiMatch[] }
 
-/** The bank's EMI differs from ours: find which loan terms would explain it. */
-export function explainEmi(inp: LoanInput, bankEmi: number): EmiMatch[] {
-  const comp = { simple: 'unpaid interest added once at the end', quarterly: 'unpaid interest compounded every quarter', monthly: 'unpaid interest compounded every month' } as const
-  const rel = { upfront: 'money released all at once', yearly: 'money released yearly', semester: 'money released every semester' } as const
-  const found: (EmiMatch & { gap: number; changes: number })[] = []
-  const releases = inp.disbursal === 'custom' ? ['custom'] as const : ['upfront', 'yearly', 'semester'] as const
-  for (const disbursal of releases) for (const compounding of ['simple', 'quarterly', 'monthly'] as const)
-    for (const graceMonths of new Set([inp.graceMonths, 6, 12])) for (const studyPlan of new Set([inp.studyPlan, 'interest', 'none'] as const)) {
-      const parts: string[] = []
-      if (disbursal !== inp.disbursal && disbursal !== 'custom') parts.push(rel[disbursal])
-      if (studyPlan !== inp.studyPlan) parts.push(studyPlan === 'interest' ? 'interest paid while studying' : 'no payments while studying')
-      if (compounding !== inp.compounding) { if (studyPlan === 'interest') continue; parts.push(comp[compounding]) }
-      if (graceMonths !== inp.graceMonths) parts.push(`a ${graceMonths}-month grace period`)
-      if (!parts.length) continue
-      const patch = { disbursal, compounding, graceMonths, studyPlan }
-      const emi = computeLoan({ ...inp, ...patch }).emi
-      const gap = Math.abs(emi / bankEmi - 1)
-      if (gap <= 0.005) found.push({ label: parts.join(', '), emi, patch, gap, changes: parts.length })
-    }
-  const seen = new Set<string>()
-  return found.sort((a, b) => a.changes - b.changes || a.gap - b.gap)
-    .filter(f => !seen.has(f.label) && seen.add(f.label)).slice(0, 3)
+/** Compare the bank's EMI with ours, and look for ordinary differences in terms that could explain a gap. */
+export function checkEmi(inp: LoanInput, bankEmi: number): EmiCheck {
+  const close = (emi: number, tol: number) => Math.abs(emi / bankEmi - 1) <= tol
+  const now = computeLoan(inp)
+  if (close(now.emi, 0.003)) return { status: 'match', principalOnly: false, matches: [] }
+  // Letters often quote the EMI on the sanctioned amount and leave study-time interest out.
+  const principalOnly = now.capitalised > 1 && close(emiFor(now.loanAmount, inp.annualRate, Math.round(inp.tenureYears * 12)), 0.003)
+
+  const single: EmiMatch[] = []
+  if (!inp.femaleConcession) single.push({ label: 'The 0.5% concession for women', patch: { femaleConcession: true } })
+  for (const d of [-0.25, 0.25, -0.5, 0.5, -1, 1]) if (inp.annualRate + d >= 0) single.push({ label: `A rate of ${+(inp.annualRate + d).toFixed(2)}%`, patch: { annualRate: inp.annualRate + d } })
+  for (const y of [5, 7, 10, 12, 15]) if (y !== inp.tenureYears) single.push({ label: `Repayment over ${y} years`, patch: { tenureYears: y } })
+  for (const g of [6, 12]) if (g !== inp.graceMonths) single.push({ label: `A ${g}-month grace period`, patch: { graceMonths: g } })
+  const comp: EmiMatch[] = inp.studyPlan === 'interest' ? [] : ([['simple', 'Unpaid interest added once, at the end'], ['quarterly', 'Unpaid interest compounded every quarter'], ['monthly', 'Unpaid interest compounded every month']] as const)
+    .filter(([c]) => c !== inp.compounding).map(([compounding, label]) => ({ label, patch: { compounding } }))
+  const release: EmiMatch[] = inp.disbursal === 'custom' ? [] : ([['upfront', 'Money released all at once'], ['yearly', 'Money released yearly'], ['semester', 'Money released every semester']] as const)
+    .filter(([d]) => d !== inp.disbursal).map(([disbursal, label]) => ({ label, patch: { disbursal } }))
+  single.push(...comp, ...release)
+  if (inp.studyPlan !== 'interest' && !principalOnly) single.push({ label: 'All the interest paid while studying', patch: { studyPlan: 'interest' } })
+
+  const fits = (list: EmiMatch[]) => list
+    .map(m => ({ m, gap: Math.abs(computeLoan({ ...inp, ...m.patch }).emi / bankEmi - 1) }))
+    .filter(x => x.gap <= 0.002).sort((a, b) => a.gap - b.gap).map(x => x.m)
+  let matches = fits(single)
+  // Only if no single change fits, try the two that most often differ together.
+  if (!matches.length && !principalOnly) matches = fits(comp.flatMap(c => release.map(r => ({ label: `${r.label}, ${c.label[0].toLowerCase()}${c.label.slice(1)}`, patch: { ...c.patch, ...r.patch } }))))
+  return { status: 'differs', principalOnly, matches: matches.slice(0, 3) }
 }

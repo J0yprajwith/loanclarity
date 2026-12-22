@@ -1,4 +1,5 @@
 // For people already paying EMIs: pay extra, pay a lump sum, or move the loan.
+/** closes = false means the EMI is below the interest, or it would take over 100 years. */
 export interface Payoff { months: number; interest: number; closes: boolean; balances: number[] }
 
 export function payoff(balance: number, annualRate: number, monthly: number): Payoff {
@@ -24,7 +25,7 @@ export function compareOwn(o: OwnLoan) {
   const switchSaving = now.closes && moved.closes ? now.interest - moved.interest - o.switchCost : NaN
   // first month in which the interest saved so far has paid for the cost of moving
   let breakEven = Infinity
-  if (now.closes && moved.closes) {
+  if (switchSaving > 0) {
     let a = o.balance, b = o.balance, saved = 0
     for (let m = 1; m <= now.months; m++) {
       const ia = a * o.rate / 1200, ib = b * o.newRate / 1200

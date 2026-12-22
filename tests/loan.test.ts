@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
 import { test as t } from 'node:test'
-import { computeLoan, emiFor, type LoanInput } from '../src/engine/loan.ts'
+import { computeLoan, effectiveRate, emiFor, type LoanInput } from '../src/engine/loan.ts'
 import { newRegimeTax, oldRegimeTax, taxBenefit, type TaxInput } from '../src/engine/tax.ts'
 import { checkSubsidy } from '../src/engine/subsidy.ts'
 import { compareOwn, payoff } from '../src/engine/existing.ts'
-import { explainEmi, maxAffordable, moves } from '../src/engine/advice.ts'
+import { checkEmi, maxAffordable, moves } from '../src/engine/advice.ts'
 import { inrWords } from '../src/engine/format.ts'
 
 const base: LoanInput = {
@@ -95,11 +95,11 @@ t('rate reset ignored for fixed-rate loans', () => {
 
 t('effective rate equals nominal (compounded) with no fees when interest is paid monthly', () => {
   const r = computeLoan({ ...base, studyPlan: 'interest' })
-  near(r.effectiveAnnualRate, (Math.pow(1 + 10 / 1200, 12) - 1) * 100, 0.01)
+  near(effectiveRate(r), (Math.pow(1 + 10 / 1200, 12) - 1) * 100, 0.01)
 })
 t('fees push the effective rate up', () => {
   const r = computeLoan({ ...base, studyPlan: 'interest', processingFeePct: 2, gstOnFee: true })
-  assert.ok(r.effectiveAnnualRate > 10.5)
+  assert.ok(effectiveRate(r) > 10.5)
 })
 
 t('yearly table: payments add up to the total', () => {
@@ -150,8 +150,11 @@ t('800 random loans: money in equals money out', () => {
     const financed = inp.insuranceFinanced ? inp.insurance : 0
     near(r.totalPaid, r.loanAmount + financed + r.moratoriumInterestGross - r.subsidyAmount + r.repayInterest + r.upfrontCosts + r.prepayCharges, 1, tag)
     near(r.schedule.at(-1)!.balance, 0, 0.01, tag)
+    assert.ok(r.repayMonths <= Math.max(180, inp.tenureYears * 12), tag)
+    let bal = financed // every CSV row must follow from the one before it
+    for (const m of r.schedule) { bal += m.released + m.interest - m.paid; near(bal, m.balance, 1, tag) }
     near(r.yearly.reduce((s, y) => s + y.paid, 0) + r.upfrontCosts + r.prepayCharges, r.totalPaid, 1, tag)
-    assert.ok(r.subsidyAmount <= r.moratoriumInterestGross + 0.01 && r.capitalised >= -0.01 && Number.isFinite(r.effectiveAnnualRate), tag)
+    assert.ok(r.subsidyAmount <= r.moratoriumInterestGross + 0.01 && r.capitalised >= -0.01 && Number.isFinite(effectiveRate(r)), tag)
   }
 })
 
@@ -174,7 +177,7 @@ t('deduction counts only what it saves over the best alternative', () => {
   assert.ok(b.total > 0)
 })
 
-const e = { income: 400_000, india: true, technical: true, qhei: true, otherAid: false, usedBefore: false }
+const e = { answered: true, income: 400_000, india: true, technical: true, qhei: true, otherAid: false, usedBefore: false }
 t('subsidy rules', () => {
   assert.equal(checkSubsidy(e).scheme, 'csis')
   assert.equal(checkSubsidy({ ...e, technical: false }).scheme, 'pmv')
@@ -201,9 +204,28 @@ t('affordable loan sits just under the limit', () => {
   const p = maxAffordable(base, 50_000, 0.3)
   assert.ok(computeLoan({ ...base, principal: p }).emi <= 15_000 && computeLoan({ ...base, principal: p + 10_000 }).emi > 15_000)
 })
-t('EMI detective finds quarterly compounding', () => {
-  const m = explainEmi(base, computeLoan({ ...base, compounding: 'quarterly' }).emi)
-  assert.equal(m[0].patch.compounding, 'quarterly')
+t('EMI check: a match, and one-change explanations', () => {
+  const emi = (p: Partial<LoanInput>) => Math.round(computeLoan({ ...base, ...p }).emi)
+  assert.equal(checkEmi(base, emi({})).status, 'match')
+  assert.equal(checkEmi(base, emi({ compounding: 'quarterly' })).matches[0].patch.compounding, 'quarterly')
+  assert.equal(checkEmi(base, emi({ femaleConcession: true })).matches[0].patch.femaleConcession, true)
+  assert.ok(checkEmi(base, emi({ annualRate: 10.5 })).matches.some(m => m.patch.annualRate === 10.5))
+})
+t('EMI check: spots an EMI quoted without study-time interest, and never says interest was paid', () => {
+  const c = checkEmi(base, 13_215)
+  assert.ok(c.principalOnly && !c.matches.some(m => m.patch.studyPlan))
+})
+t('keeping the EMI after a rate rise never runs past 15 years', () => {
+  const r = computeLoan({ ...base, tenureYears: 15, disbursal: 'yearly', rateChange: { enabled: true, afterYears: 6, newRate: 13.2, mode: 'tenure' } })
+  assert.equal(r.repayMonths, 180); assert.ok(r.emiRaised && r.emiAfterReset > r.emi)
+})
+t('rate advice still counts when a rate change is planned', () => {
+  const inp: LoanInput = { ...base, rateChange: { enabled: true, afterYears: 0, newRate: 11, mode: 'emi' } }
+  assert.ok(moves(inp, computeLoan(inp)).find(m => m.id === 'rate')!.saves > 50_000)
+})
+t('existing loan: no break-even is claimed when moving saves nothing', () => {
+  const c = compareOwn({ balance: 1_000_000, rate: 10, emi: 14_000, extra: 0, lump: 0, newRate: 10, switchCost: 0 })
+  assert.equal(c.breakEven, Infinity)
 })
 t('formatting', () => { assert.equal(inrWords(2_153_000), '₹21.53 lakh'); assert.equal(inrWords(-142_000), '−₹1.42 lakh'); assert.equal(inrWords(12_000_000), '₹1.20 crore') })
 t('whole-loan 1% concession lowers the EMI too', () => {

@@ -1,8 +1,8 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import type { LoanResult } from '../engine/loan.ts'
-import { inrAxis, inr } from '../engine/format.ts'
+import { inrAxis, inr, span } from '../engine/format.ts'
 
-const H = 270, T = 18, B = 46, L = 52, R = 10
+const H = 280, T = 28, B = 46, L = 52, R = 10
 
 function niceStep(max: number) {
   const raw = max / 4, p = Math.pow(10, Math.floor(Math.log10(raw)))
@@ -51,7 +51,9 @@ export function DebtChart({ res, courseYears }: { res: LoanResult; courseYears: 
           {stages.map(s => (
             <g key={s.t}>
               {s.a > 0 && <line className="stage" x1={x(s.a)} x2={x(s.a)} y1={T - 8} y2={H - B + 6} />}
-              {x(s.b) - x(s.a) > s.t.length * 7 && <text className="stage-name" x={(x(s.a) + x(s.b)) / 2} y={H - 6} textAnchor="middle">{s.t}</text>}
+              {x(s.b) - x(s.a) > s.t.length * 8
+                ? <text className="stage-name" x={(x(s.a) + x(s.b)) / 2} y={H - 6} textAnchor="middle">{s.t}</text>
+                : s.t === 'Grace' && <text className="stage-name" x={(x(s.a) + x(s.b)) / 2} y={13} textAnchor="middle">{s.t}</text>}
             </g>
           ))}
           {[...new Set([...Array.from({ length: Math.floor(years / every) }, (_, i) => (i + 1) * every), Math.floor(n / 12)])].filter(v => v * 12 <= n && (v * 12 === n || x(n) - x(v * 12) > (W < 480 ? 26 : 90))).map(v => (
@@ -66,7 +68,7 @@ export function DebtChart({ res, courseYears }: { res: LoanResult; courseYears: 
       </div>
       <figcaption>
         {cur
-          ? <span>After {month} months you owe <b>{inr(cur.balance)}</b>{cur.balance > cur.borrowed + 1 && <>, which is <b className="cost">{inr(cur.balance - cur.borrowed)}</b> more than you were given</>}.</span>
+          ? <span>After {span(month)} you owe <b>{inr(cur.balance)}</b>{cur.balance > cur.borrowed + 1 && <>, which is <b className="cost">{inr(cur.balance - cur.borrowed)}</b> more than you were given</>}.</span>
           : <><span><i className="key own" />Money you borrowed</span><span><i className="key cost" />Interest added on top</span></>}
       </figcaption>
     </figure>
