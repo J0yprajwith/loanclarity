@@ -51,6 +51,7 @@ export default function App() {
             <li><a href="https://static.pib.gov.in/WriteReadData/specificdocs/documents/2026/jul/doc2026729936401.pdf" target="_blank" rel="noreferrer">PM-Vidyalaxmi and CSIS rules</a>, Government of India, July 2026</li>
             <li><a href="https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=12878" target="_blank" rel="noreferrer">Pre-payment charges on loans</a>, Reserve Bank of India, July 2025</li>
             <li><a href="https://bankofmaharashtra.bank.in/model-education-loan-scheme" target="_blank" rel="noreferrer">Model education loan scheme</a>, Bank of Maharashtra</li>
+            <li><a href="https://sbi.co.in/web/student-platform/repayment" target="_blank" rel="noreferrer">Repayment and interest concession</a>, State Bank of India</li>
             <li><a href="https://www.incometax.gov.in/" target="_blank" rel="noreferrer">Income Tax Department</a>. Slabs for 2026-27; interest deduction under section 129, earlier 80E</li>
           </ul>
           <p>Rules last checked on 23 December 2026.</p>

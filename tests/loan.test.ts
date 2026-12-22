@@ -10,7 +10,7 @@ import { inrWords } from '../src/engine/format.ts'
 const base: LoanInput = {
   principal: 1_000_000, customYearly: [], disbursal: 'upfront', annualRate: 10, rateType: 'floating',
   rateChange: { enabled: false, afterYears: 6, newRate: 12, mode: 'emi' },
-  courseYears: 4, graceMonths: 12, tenureYears: 10, compounding: 'simple', studyPlan: 'none', partialMonthly: 0, femaleConcession: false, serviceConcession: false, yearlyLump: 0, subsidy: 'none',
+  courseYears: 4, graceMonths: 12, tenureYears: 10, compounding: 'simple', studyPlan: 'none', partialMonthly: 0, femaleConcession: false, serviceConcession: 'none', yearlyLump: 0, subsidy: 'none',
   processingFeePct: 0, gstOnFee: false, otherCharges: 0, insurance: 0, insuranceFinanced: false,
   extraMonthly: 0, prepayChargePct: 0,
 }
@@ -126,9 +126,9 @@ t('part payment larger than the interest never goes below the borrowed amount', 
 })
 t('concessions', () => {
   near(computeLoan({ ...base, femaleConcession: true }).moratoriumInterestGross, 475_000)
-  near(computeLoan({ ...base, studyPlan: 'interest', serviceConcession: true }).paidDuringStudy, 450_000)
-  near(computeLoan({ ...base, studyPlan: 'interest', serviceConcession: true }).emi, 13215.07, 0.01, 'only during moratorium')
-  near(computeLoan({ ...base, serviceConcession: true }).totalPaid, computeLoan(base).totalPaid, 0.01, 'needs interest to be paid')
+  near(computeLoan({ ...base, studyPlan: 'interest', serviceConcession: 'study' }).paidDuringStudy, 450_000)
+  near(computeLoan({ ...base, studyPlan: 'interest', serviceConcession: 'study' }).emi, 13215.07, 0.01, 'only during moratorium')
+  near(computeLoan({ ...base, serviceConcession: 'study' }).totalPaid, computeLoan(base).totalPaid, 0.01, 'needs interest to be paid')
 })
 t('yearly lump sum shortens the loan', () => assert.ok(computeLoan({ ...base, yearlyLump: 50_000 }).repayMonths < 120))
 
@@ -142,7 +142,7 @@ t('800 random loans: money in equals money out', () => {
       rateChange: { enabled: rnd() > 0.5, afterYears: Math.floor(rnd() * 12), newRate: rnd() * 20, mode: pick(['emi', 'tenure'] as const) },
       courseYears: 1 + Math.floor(rnd() * 6), graceMonths: Math.floor(rnd() * 25), tenureYears: 1 + Math.floor(rnd() * 15),
       compounding: pick(['simple', 'quarterly', 'monthly'] as const), studyPlan: pick(['none', 'partial', 'interest'] as const), partialMonthly: rnd() * 20_000,
-      femaleConcession: rnd() > 0.5, serviceConcession: rnd() > 0.5, subsidy: pick(['none', 'csis', 'pmv'] as const),
+      femaleConcession: rnd() > 0.5, serviceConcession: pick(['none', 'study', 'full'] as const), subsidy: pick(['none', 'csis', 'pmv'] as const),
       processingFeePct: rnd() * 3, gstOnFee: rnd() > 0.5, otherCharges: rnd() * 10_000, insurance: rnd() * 40_000, insuranceFinanced: rnd() > 0.5,
       extraMonthly: pick([0, rnd() * 10_000]), yearlyLump: pick([0, rnd() * 50_000]), prepayChargePct: rnd() * 4,
     }
@@ -206,3 +206,26 @@ t('EMI detective finds quarterly compounding', () => {
   assert.equal(m[0].patch.compounding, 'quarterly')
 })
 t('formatting', () => { assert.equal(inrWords(2_153_000), '₹21.53 lakh'); assert.equal(inrWords(-142_000), '−₹1.42 lakh'); assert.equal(inrWords(12_000_000), '₹1.20 crore') })
+t('whole-loan 1% concession lowers the EMI too', () => {
+  const r = computeLoan({ ...base, studyPlan: 'interest', serviceConcession: 'full' })
+  near(r.paidDuringStudy, 450_000); near(r.emi, emiFor(1_000_000, 9, 120), 0.01)
+})
+
+// ---- figures published by others, reproduced to the rupee ----
+t('published: fundabroad.com, SBI 9.65%, ₹40L, 24-month course + 6', () => {
+  const sbi: LoanInput = { ...base, principal: 4_000_000, annualRate: 9.65, courseYears: 2, graceMonths: 6 }
+  for (const [patch, added, emi10, total10, emi15, total15] of [
+    [{ disbursal: 'upfront' }, 965_000, 64_654, 7_758_521, 52_296, 9_413_296],
+    [{ disbursal: 'yearly' }, 772_000, 62_141, 7_456_931, 50_263, 9_047_382],
+    [{ disbursal: 'yearly', studyPlan: 'interest' }, 0, 52_088, 7_022_571, 42_132, 8_355_723],
+  ] as [Partial<LoanInput>, number, number, number, number, number][]) {
+    const a = computeLoan({ ...sbi, ...patch }), b = computeLoan({ ...sbi, ...patch, tenureYears: 15 })
+    near(a.capitalised, added); near(a.emi, emi10); near(a.totalPaid, total10); near(b.emi, emi15); near(b.totalPaid, total15)
+  }
+})
+t('published: nbyula.com, 9.4%, four ₹10L releases six months apart, 30 months', () => {
+  const n: LoanInput = { ...base, principal: 4_000_000, annualRate: 9.4, courseYears: 2, graceMonths: 6, disbursal: 'semester' }
+  const a = computeLoan(n), b = computeLoan({ ...n, studyPlan: 'interest' }), c = computeLoan({ ...n, tenureYears: 15 })
+  near(a.capitalised, 658_000); near(a.emi, 60_019); near(a.totalCostOfBorrowing, 3_202_238); near(a.schedule[30].balance, 4_634_469)
+  near(b.emi, 51_540); near(b.totalCostOfBorrowing, 2_842_833); near(c.emi, 48_359); near(c.totalCostOfBorrowing, 4_704_676)
+})

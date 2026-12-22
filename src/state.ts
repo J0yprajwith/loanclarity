@@ -23,7 +23,7 @@ export const defaults: State = {
     principal: 1_000_000, customYearly: [300_000, 250_000, 250_000, 200_000, 0, 0], disbursal: 'yearly',
     annualRate: 10, rateType: 'floating', rateChange: { enabled: false, afterYears: 6, newRate: 11, mode: 'emi' },
     courseYears: 4, graceMonths: 12, tenureYears: 10, compounding: 'simple', studyPlan: 'none', partialMonthly: 2_000,
-    femaleConcession: false, serviceConcession: false,
+    femaleConcession: false, serviceConcession: 'none',
     processingFeePct: 1, gstOnFee: true, otherCharges: 0, insurance: 0, insuranceFinanced: false,
     extraMonthly: 0, yearlyLump: 0, prepayChargePct: 2,
   },
@@ -42,7 +42,7 @@ export const defaults: State = {
 
 const enums: Record<string, readonly unknown[]> = {
   view: ['plan', 'own'], disbursal: ['upfront', 'yearly', 'semester', 'custom'], rateType: ['fixed', 'floating'], mode: ['emi', 'tenure'],
-  compounding: ['simple', 'quarterly', 'monthly'], studyPlan: ['none', 'partial', 'interest'], claimant: ['student', 'parent'],
+  compounding: ['simple', 'quarterly', 'monthly'], studyPlan: ['none', 'partial', 'interest'], claimant: ['student', 'parent'], serviceConcession: ['none', 'study', 'full'],
 }
 export const limits: Record<string, [number, number]> = {
   principal: [10_000, 50_000_000], annualRate: [0, 30], newRate: [0, 30], rate: [0, 30], courseYears: [1, 6], graceMonths: [0, 36], tenureYears: [1, 20],

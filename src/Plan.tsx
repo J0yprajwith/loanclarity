@@ -105,7 +105,8 @@ export function Plan({ s, set, notify }: { s: State; set: (f: (s: State) => Stat
             <Pick label="What will you pay before EMIs start?" value={L.studyPlan} onChange={v => loan({ studyPlan: v })}
               options={[{ v: 'none', t: 'Nothing' }, { v: 'partial', t: 'A fixed amount' }, { v: 'interest', t: 'All the interest' }]} />
             {L.studyPlan === 'partial' && <Row label="Amount" before="₹" after="a month" value={L.partialMonthly} onChange={v => loan({ partialMonthly: v })} />}
-            {L.studyPlan === 'interest' && <Check label="Bank gives a 1% lower rate for this" hint="Part of the banks’ model scheme, but each bank decides. Lasts until EMIs start." value={L.serviceConcession} onChange={v => loan({ serviceConcession: v })} />}
+            {L.studyPlan === 'interest' && <Pick label="Does the bank lower the rate by 1% for this?" value={L.serviceConcession} onChange={v => loan({ serviceConcession: v })}
+              options={[{ v: 'none', t: 'No, or not sure' }, { v: 'study', t: 'Yes, until EMIs start' }, { v: 'full', t: 'Yes, for the whole loan', d: 'SBI’s stated policy' }]} hint="You lose it if you miss a payment. Get it in writing." />}
             {L.studyPlan !== 'interest' && <Pick label="How is unpaid interest added?" value={L.compounding} onChange={v => loan({ compounding: v })}
               options={[{ v: 'simple', t: 'Once, at the end', d: 'Usual at public banks' }, { v: 'quarterly', t: 'Every quarter' }, { v: 'monthly', t: 'Every month' }]}
               hint="Ask the bank: “Is moratorium interest simple or compounded?”" />}

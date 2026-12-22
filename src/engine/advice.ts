@@ -13,8 +13,8 @@ export function moves(inp: LoanInput, base: LoanResult): Move[] {
   if (inp.studyPlan === 'none') {
     list.push({ id: 'partial', title: 'Pay ₹1,000 a month while studying', patch: { studyPlan: 'partial', partialMonthly: 1000 }, cost: () => '₹1,000 a month from the first month' })
   }
-  if (inp.studyPlan === 'interest' && !inp.serviceConcession) {
-    list.push({ id: 'service', title: 'Ask for the 1% concession for paying interest on time', patch: { serviceConcession: true }, cost: () => 'Free. Many banks offer it, but you may have to ask' })
+  if (inp.studyPlan === 'interest' && inp.serviceConcession === 'none') {
+    list.push({ id: 'service', title: 'Ask for the 1% concession for paying interest on time', patch: { serviceConcession: 'study' }, cost: () => 'Free. Counted until EMIs start; SBI gives it for the whole loan' })
   }
   list.push({ id: 'rate', title: 'Get the rate down by 0.5%', patch: { annualRate: Math.max(0, inp.annualRate - 0.5) }, cost: () => 'Free. Show the bank a competing offer' })
   const more = inp.extraMonthly + 2000

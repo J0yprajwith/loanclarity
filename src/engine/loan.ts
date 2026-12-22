@@ -5,6 +5,8 @@ export type Subsidy = 'none' | 'csis' | 'pmv'
 export type StudyPlan = 'none' | 'partial' | 'interest'
 export type Disbursal = 'upfront' | 'yearly' | 'semester' | 'custom'
 export type Compounding = 'simple' | 'quarterly' | 'monthly'
+/** How long the 1% lasts: until EMIs start (model scheme, many banks) or the whole loan (SBI). */
+export type ServiceConcession = 'none' | 'study' | 'full'
 export type RateType = 'fixed' | 'floating'
 export type ResetMode = 'emi' | 'tenure'
 
@@ -22,7 +24,7 @@ export interface LoanInput {
   studyPlan: StudyPlan
   partialMonthly: number         // ₹ a month while studying, when studyPlan = 'partial'
   femaleConcession: boolean
-  serviceConcession: boolean     // only has effect when studyPlan = 'interest'
+  serviceConcession: ServiceConcession // only has effect when studyPlan = 'interest'
   subsidy: Subsidy
   processingFeePct: number
   gstOnFee: boolean              // 18% GST on processing fee
@@ -37,7 +39,7 @@ export interface LoanInput {
 export const SUBSIDY_CAP = 1_000_000
 export const GST = 0.18
 export const FEMALE_CONCESSION = 0.5   // % a year, whole loan (IBA model scheme; bank must confirm)
-export const SERVICE_CONCESSION = 1     // % a year, study + grace only, if interest is paid as it falls due
+export const SERVICE_CONCESSION = 1     // % a year, if interest is paid as it falls due while studying
 
 export interface MonthRow { month: number; phase: 'study' | 'repay'; balance: number; borrowed: number }
 export interface YearRow { year: number; interest: number; principal: number; paid: number; closing: number }
@@ -91,7 +93,7 @@ function rateAt(inp: LoanInput, m: number): number {
   let rate = changed ? rc.newRate : inp.annualRate
   if (inp.femaleConcession) rate -= FEMALE_CONCESSION
   const moratorium = Math.round(inp.courseYears * 12 + inp.graceMonths)
-  if (inp.serviceConcession && inp.studyPlan === 'interest' && m < moratorium) rate -= SERVICE_CONCESSION
+  if (inp.studyPlan === 'interest' && (inp.serviceConcession === 'full' || (inp.serviceConcession === 'study' && m < moratorium))) rate -= SERVICE_CONCESSION
   return Math.max(0, rate)
 }
 

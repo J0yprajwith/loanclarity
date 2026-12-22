@@ -34,7 +34,7 @@ src/state.ts  saved state, share links, validation of anything loaded
 tests/        engine tests
 ```
 
-The tests include a worked example published for PM-Vidyalaxmi, textbook EMI values, and 800 random loans checked so that every rupee paid is accounted for.
+The tests include a worked example published for PM-Vidyalaxmi, textbook EMI values, two loan examples published by other sites (one using SBI's rate) reproduced to within a rupee, and 800 random loans checked so that every rupee paid is accounted for.
 
 ## Run it
 ```bash
